@@ -53,14 +53,17 @@ h2,.name,.fraction,.wait-name,.wait-round,.banner-name,#cardsHeader,.total,.wiza
   height:100%; padding:calc(var(--u)*6) calc(var(--u)*7); display:flex; flex-direction:column; justify-content:space-between;
   transition:transform .3s cubic-bezier(.3,1.5,.5,1);
 }
-/* Markierung: kräftiger Rahmen, der ruhig pulsiert. Dran = blau, Stapel = gold */
+/* Markierung: leuchtender Rahmen. Dran = blau und schwebend, Stapel = gold mit Hüpfer */
 .ring{
   --o:calc(var(--u)*-2.6); position:absolute; top:var(--o); left:var(--o); right:var(--o); bottom:var(--o);
   border-radius:calc(var(--u)*7.4); background:var(--ring); opacity:0;
 }
 .pulse-blue{--ring:var(--ring-blue)} .pulse-gold{--ring:var(--ring-gold)}
-.player.pulse .ring{animation:ring 1.6s ease-in-out infinite}
-@keyframes ring{0%,100%{opacity:1}50%{opacity:.35}}
+.player.pulse .ring{opacity:1; box-shadow:0 0 calc(var(--u)*7) calc(var(--u)*1.2) var(--ring)}
+.player.active{animation:float 2.2s ease-in-out infinite}
+.player.pulse-gold.pulse{animation:hop .9s cubic-bezier(.3,1.4,.5,1) 3}
+@keyframes float{0%,100%{transform:none}50%{transform:translateY(calc(var(--u)*-1.6)) scale(1.012)}}
+@keyframes hop{0%,60%,100%{transform:none}25%{transform:translateY(calc(var(--u)*-3)) rotate(-1.2deg)}}
 
 .bottom{display:flex; align-items:center; justify-content:space-between; gap:calc(var(--u)*3); min-width:0}
 .name{max-width:calc(100% - var(--u)*32); font-size:calc(var(--u)*13.5); line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -149,8 +152,8 @@ h2,.name,.fraction,.wait-name,.wait-round,.banner-name,#cardsHeader,.total,.wiza
 .d1{stroke-dasharray:22 14} .d2{stroke-dasharray:1 13} .d3{stroke-dasharray:34 12 1 12} .d4{stroke-dasharray:10 13}
 .d5{stroke-dasharray:46 16} .d6{stroke-dasharray:22 12 1 12 1 12} .d7{stroke-dasharray:1 22}
 .stats-chart .end{font-size:40px}
-.stats-legend{display:flex; flex-wrap:wrap; gap:1.2vh; margin-top:2vh; font-size:clamp(1rem,3vh,2rem)}
-.stats-legend span{padding:.3em .7em; border-radius:.45em; background:var(--fill); color:var(--ink)}
+.stats-legend{display:flex; gap:.45em; margin-top:2vh; font-size:min(3vh,2rem,calc(92vw/var(--n,6)/8.8))}
+.stats-legend span{flex:0 1 auto; min-width:0; padding:.3em .6em; border-radius:.45em; background:var(--fill); color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .stats-legend b{margin-left:.45em; font-weight:800}
 .muted{color:var(--muted)}
 
@@ -205,6 +208,7 @@ h2,.name,.fraction,.wait-name,.wait-round,.banner-name,#cardsHeader,.total,.wiza
 
 /* ——— Hochkant ——— */
 @media (max-aspect-ratio:1/1){
+  .stats-legend{display:grid; grid-template-columns:1fr 1fr; font-size:min(2.2vh,4.4vw)}
   #layout{flex-direction:column}
   #mainView{padding:1.5vh 4vw}
   #cardsHeader{font-size:min(5vh,7.4vw)}
