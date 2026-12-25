@@ -1,18 +1,17 @@
-const $cards = document.getElementById("cards");
-
-const $players = document.getElementById("players");
-
-const $banner = document.getElementById("eventBanner");
-const $bannerText = document.getElementById("bannerText");
-
-const $modal = document.getElementById("modal");
-const $modalContent = document.getElementById("modalContent");
-
-const $wait = document.getElementById("wait");
-const $waitSummary = document.getElementById("waitSummary");
-const $waitBody = document.getElementById("waitBody");
-const $scoresBody = document.getElementById("scoresBody");
+const $ = id => document.getElementById(id);
 const $root = document.documentElement;
+const $roundInfo = $("roundInfo");
+const $trickInfo = $("trickInfo");
+const $players = $("players");
+const $banner = $("eventBanner");
+const $bannerCard = $("bannerCard");
+const $modal = $("modal");
+const $modalContent = $("modalContent");
+const $wait = $("wait");
+const $waitCard = $("waitCard");
+const $waitSummary = $("waitSummary");
+const $waitBody = $("waitBody");
+const $scoresBody = $("scoresBody");
 const sounds = {
     goal: new Audio("sounds/goal.mp3"),
     stack: new Audio("sounds/stack.mp3"),
@@ -32,46 +31,54 @@ let bannerOpen = false;
 let hideTimer = null;
 
 /* ————— Helpers ————— */
-function stripLeadingEmoji(s){
-  const raw = normalizeName(s) || "";
-  const m = raw.match(/^(\p{Emoji_Presentation}|\p{Emoji}\uFE0F)/u);
-  return m ? raw.slice(m[0].length).trim() : raw;
+const COLORS = 8;
+const EMOJI = /^(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)\p{Emoji_Modifier}?(?:\u200D\p{Emoji}\uFE0F?\p{Emoji_Modifier}?)*/u;
+
+function el(tag, cls, text){
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
 }
-function triggerParticles(avatarEmoji) {
-    const overlay = document.createElement("div");
-    overlay.className = "wizard-overlay";
-    overlay.textContent = "⚡ WIZARD ⚡";
-    document.body.append(overlay);
-
-    setTimeout(() => overlay.remove(), 5000);
-
-    const container = document.createElement("div");
-    container.className = "particles";
-    document.body.append(container);
-
-    const count = 100;
-    for (let i = 0; i < count; i++) {
-        const p = document.createElement("div");
-        p.className = "particle";
-
-        // Zufällig Blitz oder Avatar
-        p.textContent = Math.random() < 0.5 ? "⚡" : (avatarEmoji || "⚡");
-        container.append(p);
-
-        const fromLeft = Math.random() < 0.5;
-        const startY = -10 + Math.random() * 120;   
-        const duration = 1.5 + Math.random() * 0.8; 
-        const delay = Math.random() * 0.8;         
-        const dist = 30 + Math.random() * 80;       
-
-        p.style.top = startY + "%";
-        p.style[fromLeft ? "left" : "right"] = "-80px";
-        p.style.setProperty("--fromLeft", fromLeft ? "1" : "0");
-        p.style.setProperty("--dist", dist + "vw");
-        p.style.animation = `zap ${duration}s ease-out ${delay}s forwards`;
-    }
-
-    setTimeout(() => container.remove(), 5000);
+function svgEl(tag, attrs = {}){
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    return e;
+}
+function hat(){
+    const svg = svgEl("svg", { viewBox: "0 0 100 100" });
+    svg.append(svgEl("use", { href: "#hat" }));
+    return svg;
+}
+function normalizeName(s){
+    return String(s ?? "").trim().replace(/\s+/g, " ");
+}
+function nameKey(s){
+    return normalizeName(s).toLowerCase();
+}
+/** "🤖Joel" → { avatar: "🤖", name: "Joel" } */
+function splitName(s){
+    const raw = normalizeName(s);
+    const m = raw.match(EMOJI);
+    return m ? { avatar: m[0], name: raw.slice(m[0].length).trim() } : { avatar: "", name: raw };
+}
+function displayName(p){
+    return normalizeName(p.name) || (p.pref || "").toUpperCase();
+}
+/** Jeder Spieler behält seine Farbe: Position in der Rundendatei. */
+function colorOf(name){
+    const i = ((latestState || {}).players || []).findIndex(p => nameKey(displayName(p)) === nameKey(name));
+    return Math.max(0, i) % COLORS;
+}
+function signed(v){
+    return `${v >= 0 ? "+" : ""}${v}`;
+}
+/** Baut nur neu, wenn sich etwas geändert hat, sonst starten Animationen bei jedem Poll neu. */
+function changed(target, data){
+    const sig = JSON.stringify(data);
+    if (target.dataset.sig === sig) return false;
+    target.dataset.sig = sig;
+    return true;
 }
 
 function playSound(name, volume = 1.0) {
@@ -88,10 +95,35 @@ function playGoalChimes(count, gapMs = 180){
         setTimeout(() => playSound("goal", 1), i * gapMs);
     }
 }
+function triggerParticles(avatarEmoji, color){
+    const overlay = el("div", "wizard-overlay");
+    const card = el("div", `card wizard-card c${color}`);
+    card.append(hat(), el("div", "wizard-word", "Wizard"));
+    overlay.append(card);
+
+    const container = el("div", "particles");
+    for (let i = 0; i < 70; i++){
+        const p = el("div", `card particle c${i % COLORS}`);
+        if (avatarEmoji && Math.random() < 0.5) p.textContent = avatarEmoji;
+        else p.append(hat());
+        const fromLeft = Math.random() < 0.5;
+        p.style.top = `${-10 + Math.random() * 110}%`;
+        p.style[fromLeft ? "left" : "right"] = "-12vmin";
+        p.style.setProperty("--dx", `${(fromLeft ? 1 : -1) * (30 + Math.random() * 80)}vw`);
+        p.style.setProperty("--dy", `${-20 + Math.random() * 50}vh`);
+        p.style.setProperty("--rot", `${-540 + Math.random() * 1080}deg`);
+        p.style.animation = `zap ${1.5 + Math.random() * 0.8}s ease-out ${Math.random() * 0.8}s forwards`;
+        container.append(p);
+    }
+    document.body.append(container, overlay);
+    setTimeout(() => overlay.remove(), 1800);
+    setTimeout(() => container.remove(), 5000);
+}
+
+/* ————— Verlauf ————— */
 function renderStatsChart(modalState){
     const wrap = el("div", "stats-wrap");
-    wrap.append(el("h2", null, "Verlauf – Statistik"));
-
+    wrap.append(el("h2", null, "Verlauf"));
     const series = Array.isArray(modalState?.series) ? modalState.series : [];
     if (!series.length){
         wrap.append(el("div", "muted", "Keine Daten"));
@@ -102,462 +134,94 @@ function renderStatsChart(modalState){
     const allVals = series.flatMap(s => s.values || []);
     const maxV = Math.max(1, ...allVals);
     const minV = Math.min(0, ...allVals);
-    const w = 1600, h = 640, pad = 80;
-    const colors = ["#2563eb","#16a34a","#d97706","#7c3aed","#dc2626","#0ea5e9","#f472b6"];
-
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-    svg.classList.add("stats-chart");
-
-    const xFor = idx => {
-        const span = Math.max(1, maxLen - 1);
-        return pad + (idx / span) * (w - pad * 2);
-    };
-    const yFor = val => {
-        const span = Math.max(1, maxV - minV);
-        return h - pad - ((val - minV) / span) * (h - pad * 2);
+    const w = 1600, h = 660, left = 80, right = 80, top = 30, bottom = 50;
+    const xFor = i => left + (i / Math.max(1, maxLen - 1)) * (w - left - right);
+    const yFor = v => h - bottom - ((v - minV) / (maxV - minV)) * (h - top - bottom);
+    const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "stats-chart" });
+    const text = (x, y, anchor, content, cls) => {
+        const t = svgEl("text", { x, y, "text-anchor": anchor });
+        if (cls) t.setAttribute("class", cls);
+        t.textContent = content;
+        svg.append(t);
     };
 
-    // Axes
-    const axis = document.createElementNS(svg.namespaceURI, "path");
-    axis.setAttribute("d", `M ${pad} ${pad} V ${h-pad} H ${w-pad}`);
-    axis.setAttribute("stroke", "var(--muted)");
-    axis.setAttribute("fill", "none");
-    svg.append(axis);
-
-    // Horizontal grid
-    const steps = 5;
-    for (let i = 0; i <= steps; i++){
-        const yVal = minV + ((maxV - minV) * i / steps);
-        const y = yFor(yVal);
-        const grid = document.createElementNS(svg.namespaceURI, "line");
-        grid.setAttribute("x1", pad);
-        grid.setAttribute("x2", w - pad);
-        grid.setAttribute("y1", y);
-        grid.setAttribute("y2", y);
-        grid.setAttribute("stroke", "var(--muted)");
-        grid.setAttribute("stroke-opacity", "0.3");
-        svg.append(grid);
-
-        const label = document.createElementNS(svg.namespaceURI, "text");
-        label.setAttribute("x", pad - 10);
-        label.setAttribute("y", y + 6);
-        label.setAttribute("text-anchor", "end");
-        label.setAttribute("fill", "var(--text)");
-        label.setAttribute("font-size", "18");
-        label.setAttribute("font-weight", "800");
-        label.textContent = Math.round(yVal);
-        svg.append(label);
+    // Runde Schritte, die Null ist immer eine Linie
+    const step = [10, 20, 50, 100, 200, 500, 1000].find(s => (maxV - minV) / s <= 7) || 2000;
+    for (let v = Math.ceil(minV / step) * step; v <= maxV; v += step){
+        svg.append(svgEl("line", { x1: left, x2: w - right, y1: yFor(v), y2: yFor(v), class: v === 0 ? "zero" : "grid" }));
+        text(left - 14, yFor(v) + 8, "end", v);
     }
+    for (let i = 1; i < maxLen; i++) text(xFor(i), h - 10, "middle", i);
 
-    // Series lines
-    series.forEach((s, idx) => {
+    const ends = [];
+    for (const s of series){
         const vals = s.values || [];
-        if (!vals.length) return;
-        const pts = vals.map((v, i) => `${xFor(i)},${yFor(v)}`).join(" ");
-        const path = document.createElementNS(svg.namespaceURI, "polyline");
-        path.setAttribute("fill", "none");
-        path.setAttribute("stroke", colors[idx % colors.length]);
-        path.setAttribute("stroke-width", "3");
-        path.setAttribute("points", pts);
-        svg.append(path);
-    });
-
+        if (!vals.length) continue;
+        const c = colorOf(s.name);
+        const line = svgEl("polyline", { points: vals.map((v, i) => `${xFor(i)},${yFor(v)}`).join(" "), class: "curve" });
+        line.style.stroke = `var(--l${c})`;
+        svg.append(line);
+        const { avatar, name } = splitName(s.name);
+        ends.push({ y: yFor(vals[vals.length - 1]), label: avatar || name.slice(0, 2), name, avatar, c, total: vals[vals.length - 1] });
+    }
+    // Avatare am Linienende, ohne Überlappung
+    ends.sort((a, b) => a.y - b.y);
+    const gap = 42;
+    ends.forEach((e, i) => { e.ly = i ? Math.max(e.y, ends[i - 1].ly + gap) : e.y; });
+    for (let i = ends.length - 1, limit = h - bottom; i >= 0; i--, limit -= gap) ends[i].ly = Math.min(ends[i].ly, limit);
+    for (const e of ends) text(w - right + 14, e.ly + 13, "start", e.label, "end");
     wrap.append(svg);
 
     const legend = el("div", "stats-legend");
-    series.forEach((s, idx) => {
-        const item = el("div", "stats-legend-item");
-        const swatch = el("span", "swatch");
-        swatch.style.background = colors[idx % colors.length];
-        const label = stripLeadingEmoji(String(s.name || ""));
-        item.append(swatch, el("span", null, label || "?"));
+    for (const e of [...ends].sort((a, b) => b.total - a.total)){
+        const item = el("span", `c${e.c}`, `${e.avatar} ${e.name}`.trim());
+        item.append(el("b", null, e.total));
         legend.append(item);
-    });
+    }
     wrap.append(legend);
     return wrap;
 }
-function el(tag, cls, text){
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-}
-function fractionClass(goal, reached){
-    if (reached < goal) return "under";
-    if (reached === goal) return "ok";
-    return "over";
-}
-function normalizeName(s){
-    return String(s ?? "").trim().replace(/\s+/g, " ");
-}
-function nameKey(s){
-    return normalizeName(s).toLowerCase();
-}
 
-// Cache player cards so animations (pulse) don't restart every poll
-const playerCardCache = new Map();
-function getPlayerCard(key){
-    let entry = playerCardCache.get(key);
-    if (entry) return entry;
+/* ————— Tabellen ————— */
+function renderStandings(tbody, rows, showRound = false){
+    if (!changed(tbody, rows.map(r => [r, colorOf(r.name)]))) return;
 
-    const card = el("article", "player");
-    const nameEl = el("div", "name");
-    const box = el("div", "player-box");
-    const stats = el("div", "stats");
-    const fractionEl = el("div", "bigfraction");
-    const roundpointsEl = el("div", "roundpoints mono");
-    const avatarEl = el("div", "avatar");
+    // Schwellen für die Zeichen: ⇑ beste Runde, ⇓ schlechteste, ⇅ vorne dabei aber schwache Runde, ⤵ unterschätzt
+    const sorted = list => list.filter(Number.isFinite).sort((a, b) => a - b);
+    const rounds = showRound ? sorted(rows.map(r => Number(r.round_score))) : [];
+    const totals = sorted(rows.map(r => Number(r.total ?? r.score)));
+    const minRound = rounds[0], maxRound = rounds[rounds.length - 1];
+    const bottom30 = rounds[Math.max(0, Math.floor(rounds.length * 0.3) - 1)];
+    const top50 = totals[Math.floor(totals.length * 0.5)];
 
-    stats.append(fractionEl, roundpointsEl);
-    box.append(stats, avatarEl);
-    card.append(nameEl, box);
+    tbody.textContent = "";
+    for (const row of rows){
+        const tr = el("tr", `c${colorOf(row.name)}`);
+        const { avatar, name } = splitName(row.name);
+        const total = Number(row.total ?? row.score ?? 0);
 
-    entry = { card, nameEl, fractionEl, roundpointsEl, avatarEl, lastPulseColor: null };
-    playerCardCache.set(key, entry);
-    return entry;
-}
-
-function renderStandingsTable(targetEl, rows, {
-    showRound = false,
-    title = null,
-} = {}) {
-    const isTbody = targetEl && targetEl.tagName && targetEl.tagName.toUpperCase() === "TBODY";
-
-    // Collect scores
-    const roundScores = (Array.isArray(rows) ? rows : [])
-        .map(r => Number(r.round_score))
-        .filter(Number.isFinite);
-
-    const totalScores = (Array.isArray(rows) ? rows : [])
-        .map(r => Number(r.total ?? r.score))
-        .filter(Number.isFinite);
-
-    // Round-score stats (for ⇑/⇓ and bottom 30%)
-    let maxRoundScore = null, minRoundScore = null, bottom30Threshold = null;
-    if (showRound && roundScores.length) {
-        const sorted = [...roundScores].sort((a, b) => a - b);
-        minRoundScore = sorted[0];
-        maxRoundScore = sorted[sorted.length - 1];
-        const idxBottom = Math.max(0, Math.floor(sorted.length * 0.3) - 1);
-        bottom30Threshold = sorted[Math.min(idxBottom, sorted.length - 1)];
-    }
-
-    // Total-score top 50% threshold (median cutoff)
-    let top50TotalThreshold = null;
-    if (totalScores.length) {
-        const sortedT = [...totalScores].sort((a, b) => a - b);
-        const idxTop50 = Math.floor(sortedT.length * 0.5); // start of top-half
-        top50TotalThreshold = sortedT[Math.min(idxTop50, sortedT.length - 1)];
-    }
-
-    function buildRow(row) {
-        const tr = el("tr");
-
-        // Place (visual only)
         const pos = el("td");
-        pos.append(el("span", "badge-pos", String(row.place ?? "")));
-        tr.append(pos);
+        pos.append(el("span", "place", row.place ?? ""));
+        const who = el("td", "who");
+        if (avatar) who.append(el("span", "emo", avatar));
+        who.append(name);
+        tr.append(pos, who);
 
-        // Name + indicators
-        let rawName = row.name ?? "";
-        let emojiMatch = rawName.match(/^(\p{Emoji_Presentation}|\p{Emoji}\uFE0F)/u);
-        let avatar = null;
-        let displayName = normalizeName(rawName);
-
-        if (emojiMatch) {
-            avatar = emojiMatch[0];
-            displayName = normalizeName(rawName.slice(avatar.length).trim());
-        }
-
-        const nameCell = el("td", null);
-
-        if (avatar) {
-            // Emoji + forced double space + name
-            nameCell.textContent = avatar + "\u00A0\u00A0" + displayName;
-        } else {
-            nameCell.textContent = displayName;
-        }
-        const nameIndicators = [];
-        const scoreIndicators = [];
-
-        if (showRound) {
-            const v = Number(row.round_score);
-            const totalV = Number(row.total ?? row.score);
-
-            if (Number.isFinite(v)) {
-                // Score cell indicators
-                if (v === maxRoundScore && v > 0) scoreIndicators.push("⇑");
-                if (v === minRoundScore && v < 0) scoreIndicators.push("⇓");
-
-                // ⇅ shown ONLY when: total in top 50% AND round in bottom 30%
-                if (
-                    bottom30Threshold != null &&
-                    top50TotalThreshold != null &&
-                    v <= bottom30Threshold &&
-                    Number.isFinite(totalV) &&
-                    totalV >= top50TotalThreshold &&
-                    v < 0
-                ) {
-                    nameIndicators.push("⇅");
-                }
-            }
-
-            // ⤵ underestimated: goal < reached
-            const g = Number(row.goal);
-            const r = Number(row.reached);
-            if (Number.isFinite(g) && Number.isFinite(r) && g < r) {
-                nameIndicators.push("⤵");
-            }
-        }
-
-        if (nameIndicators.length) {
-            nameCell.textContent += " " + nameIndicators.join(" ");
-        }
-        tr.append(nameCell);
-
-        // Round score cell
-        if (showRound) {
+        if (showRound){
             const v = Number(row.round_score ?? 0);
-            const roundScoreTd = el("td", "mono", `${v >= 0 ? "+" : ""}${v}`);
-            if (v > 0) roundScoreTd.style.color = "var(--score-pos)";
-            else if (v < 0) roundScoreTd.style.color = "var(--score-neg)";
+            const marks = [];
+            if (v < 0 && v <= bottom30 && total >= top50) marks.push("⇅");
+            if (Number(row.goal) < Number(row.reached)) marks.push("⤵");
+            if (marks.length) who.append(el("span", "mark", marks.join(" ")));
 
-            if (scoreIndicators.length) {
-                roundScoreTd.textContent += " " + scoreIndicators.join(" ");
-            }
-            tr.append(roundScoreTd);
+            const score = el("td", `num ${v > 0 ? "plus" : v < 0 ? "minus" : ""}`, signed(v));
+            if (v === maxRound && v > 0) score.append(" ⇑");
+            if (v === minRound && v < 0) score.append(" ⇓");
+            tr.append(score);
         }
-
-        // Total
-        tr.append(el("td", "mono", String(row.total ?? row.score ?? 0)));
-
-        return tr;
+        tr.append(el("td", "num total", total));
+        tbody.append(tr);
     }
-
-    // Render
-    if (isTbody) {
-        targetEl.textContent = "";
-        for (const r of rows) targetEl.append(buildRow(r));
-        return;
-    }
-
-    targetEl.textContent = "";
-    if (title) targetEl.append(el("h2", null, title));
-
-    const table = el("table", "table");
-    const thead = el("thead");
-    const thr = el("tr");
-    thr.append(el("th", null, "#"));
-    thr.append(el("th", null, "Spieler"));
-    if (showRound) thr.append(el("th", null, "Runde"));
-    thr.append(el("th", null, "Gesamt"));
-    thead.append(thr);
-    table.append(thead);
-
-    const tbody = el("tbody");
-    for (const r of rows) tbody.append(buildRow(r));
-    table.append(tbody);
-
-    targetEl.append(table);
-}
-/* ————— Render ————— */
-function render(state){
-    latestState = state;
-    const theme = state.theme === "dark" ? "dark" : "light";
-    $root.dataset.theme = theme;
-
-    // Karten-Header + Stiche-Anzeige
-    const totalGoals = (state.goals || []).reduce((a, b) => a + (b || 0), 0);
-    const cardsCount = Number(state.cards);
-    const cardsVal = Number.isFinite(cardsCount) ? cardsCount : "–";
-    const activeIdx = Number.isInteger(state.active_idx) ? state.active_idx : -1;
-    const highlightOn = state.highlight !== false;
-    const pulseState = state.pulse || null;
-    const nowSec = Date.now() / 1000;
-    const pulseActive = pulseState && Number(pulseState.expires || 0) > nowSec;
-    const pulseIdx = pulseActive ? Number(pulseState.idx) : -1;
-    const pulseColor = pulseActive ? String(pulseState.color || "") : "";
-
-    // Nur Dealer (kein Starter mehr anzeigen)
-    const dealerName = state.dealer
-        ? (stripLeadingEmoji(state.dealer.name) || (state.dealer.pref || "").toUpperCase())
-        : null;
-
-
-    // Spieler nach Goal absteigend (links->rechts)
-    const players = [...(state.players || [])].map((p, i) => ({
-        pref: p.pref,
-        name: normalizeName(p.name) || (p.pref || "").toUpperCase(),
-        goal: (state.goals || [])[i] ?? 0,
-        reached: (state.reached || [])[i] ?? 0,
-    })).sort((a, b) => b.goal - a.goal);
-
-    // Headertext (ohne Starter)
-    let maxRounds = Math.floor(60 / players.length);
-    let text = `Runde: ${cardsVal} / ${maxRounds}`;
-
-    if (Number.isFinite(cardsCount) && state.goals && state.goals.length) {
-        text += `&nbsp;&nbsp;&nbsp;Stiche: ${totalGoals} / ${cardsCount}`;
-    }
-
-    $cards.innerHTML = text;
-
-    // Preview-Score (inkl. +o-Bonus)
-    const preview = state.preview_scores || [];
-
-    // Render Player cards
-    const seenKeys = new Set();
-    for (let idx = 0; idx < players.length; idx++){
-        const p = players[idx];
-
-        // Index im Original-Array über normalisierte Namen/Prefs ermitteln
-        const originalIndex = (state.players || []).findIndex(sp => {
-            const spDisplay = normalizeName(sp.name) || (sp.pref || "").toUpperCase();
-            const pKey = nameKey(p.name || p.pref);
-            const spKey = nameKey(spDisplay || sp.pref);
-            return pKey === spKey;
-        });
-
-        const rp = preview[originalIndex >= 0 ? originalIndex : idx] ?? 0;
-        const isActive = highlightOn && originalIndex === activeIdx;
-        const isPulse = pulseActive && originalIndex === pulseIdx;
-
-        // Emoji vom Namen trennen (optional)
-        const emojiMatch = p.name.match(/^(\p{Emoji_Presentation}|\p{Emoji}\uFE0F)/u);
-        let avatar = null;
-        let displayName = p.name;
-        if (emojiMatch) {
-            avatar = emojiMatch[0];
-            displayName = p.name.slice(emojiMatch[0].length).trim();
-        }
-
-        const playerKey = nameKey(p.name || p.pref || `idx-${originalIndex}`);
-        const cardParts = getPlayerCard(playerKey);
-
-        cardParts.nameEl.textContent = displayName;
-        cardParts.fractionEl.className = `bigfraction ${fractionClass(p.goal, p.reached)}`;
-        cardParts.fractionEl.textContent = `${p.reached}/${p.goal}`;
-        cardParts.roundpointsEl.textContent = `${rp >= 0 ? "+" : ""}${rp}`;
-
-        if (avatar) {
-            cardParts.avatarEl.textContent = avatar;
-            cardParts.avatarEl.style.display = "block";
-        } else {
-            cardParts.avatarEl.textContent = "";
-            cardParts.avatarEl.style.display = "none";
-        }
-
-        const card = cardParts.card;
-        const pulsing = isActive || isPulse;
-
-        // Pick color: active always blue; event pulse uses provided color for non-active cards.
-        let colorClass = null;
-        if (isActive) {
-            colorClass = "blue";
-        } else if (isPulse) {
-            colorClass = pulseColor === "gold" ? "gold" : "blue";
-            cardParts.lastPulseColor = colorClass;
-        } else if (cardParts.lastPulseColor) {
-            colorClass = cardParts.lastPulseColor;
-        }
-
-        const useGold = colorClass === "gold";
-        const useBlue = colorClass === "blue";
-
-        card.classList.toggle("active", isActive);
-        card.classList.toggle("pulse", pulsing);
-        card.classList.toggle("pulse-blue", useBlue);
-        card.classList.toggle("pulse-gold", useGold);
-        card.style.order = idx; // keep visual order without reparenting
-
-        if (!card.parentNode) {
-            $players.append(card);
-        }
-        seenKeys.add(playerKey);
-    }
-
-    // Remove cards that are no longer present
-    for (const [key, entry] of playerCardCache.entries()){
-        if (!seenKeys.has(key)){
-            entry.card.remove();
-            playerCardCache.delete(key);
-        }
-    }
-
-    // Wartescreen
-    if (state.wait){
-        $wait.classList.add("show");
-
-        // Dealer-Hinweis (oben im Wait-Overlay, inkl. Kartenanzahl)
-        const dealerMsg = document.getElementById("waitDealerMsg");
-        if (dealerMsg) {
-            if (dealerName) {
-                let maxRounds = Math.floor(60 / players.length);
-                const karteWort = cardsVal === 1 ? "Karte" : "Karten";
-                dealerMsg.textContent = `${cardsVal} / ${maxRounds}\n${dealerName} verteilt ${cardsVal} ${karteWort}...`;
-                dealerMsg.classList.remove("hidden");
-            } else {
-                dealerMsg.textContent = "";
-                dealerMsg.classList.add("hidden");
-            }
-        }
-
-        // Letzte Runde (Placement + Rundenpunkte + Total)
-        const lr = state.last_round;
-        if (lr && Array.isArray(lr.items) && lr.items.length){
-            $waitSummary.classList.remove("hidden");
-
-            // Build name → { goal, reached } for last round from current state arrays
-            const roundLookup = {};
-            if (Array.isArray(state.players)) {
-                (state.players || []).forEach((p, i) => {
-                    const display = normalizeName(p.name) || (p.pref || "").toUpperCase();
-                    roundLookup[nameKey(display)] = {
-                        goal: (state.goals || [])[i],
-                        reached: (state.reached || [])[i]
-                    };
-                });
-            }
-            renderStandingsTable($waitBody, lr.items, {
-                showRound: true,
-                roundLookup
-            });
-
-        } else {
-            $waitSummary.classList.add("hidden");
-        }
-    } else {
-        $wait.classList.remove("show");
-        const dealerMsg = document.getElementById("waitDealerMsg");
-        if (dealerMsg) dealerMsg.classList.add("hidden");
-    }
-
-    // Totals-Modal (nur Totals, kein Rundenscore)
-    if (state.modal && state.modal.kind === "totals"){
-        const modalRows = computeStandings({
-            players: [],
-            modal: state.modal
-        });
-        renderStandingsTable($modalContent, modalRows, {
-            showRound: false,
-            title: "Stand:",
-            podiumColors: true
-        });
-        $modal.classList.add("show");
-    } else if (state.modal && state.modal.kind === "stats") {
-        $modalContent.textContent = "";
-        $modalContent.append(renderStatsChart(state.modal));
-        $modal.classList.add("show");
-    } else {
-        $modal.classList.remove("show");
-    }
-
-    // Always-on scores panel
-    renderStandingsTable($scoresBody, computeStandings(state), {
-        showRound: false,
-        podiumColors: true
-    });
 }
 
 function computeStandings(state){
@@ -613,6 +277,195 @@ function computeStandings(state){
 
     return rows;
 }
+/* ————— Spielerkarten ————— */
+const playerCards = new Map();
+function getPlayerCard(key){
+    let c = playerCards.get(key);
+    if (c) return c;
+    const card = el("article", "player");
+    const face = el("div", "card face");
+    const bottom = el("div", "bottom");
+    c = {
+        card, name: el("div", "name"), avatar: el("div", "avatar"), fraction: el("div", "fraction"),
+        pips: el("div", "pips"), pill: el("div", "pill"), lastPulse: "",
+    };
+    bottom.append(c.pips, c.pill);
+    face.append(c.name, c.avatar, c.fraction, bottom);
+    card.append(face);
+    playerCards.set(key, c);
+    return c;
+}
+
+function renderPips(box, goal, reached){
+    const before = box.dataset.sig ? JSON.parse(box.dataset.sig)[1] : reached;
+    if (!changed(box, [goal, reached])) return;
+    const n = Math.max(goal, reached);
+    box.textContent = "";
+    // Ab acht Stichen rücken die Kärtchen zusammen
+    box.style.setProperty("--gap", `calc(var(--u) * ${(Math.min(7.2, 47 / Math.max(1, n - 1)) - 6).toFixed(2)})`);
+    for (let i = 0; i < n; i++){
+        const kind = i >= reached ? "" : i < goal ? " got" : " extra";
+        box.append(el("i", `pip${kind}${i >= before && i < reached ? " new" : ""}`));
+    }
+}
+
+/** Wählt die Aufteilung mit den größten Karten und setzt sie; verschobene Karten gleiten an ihren Platz. */
+let order = [];
+function layoutCards(animate){
+    const n = order.length, W = $players.clientWidth, H = $players.clientHeight;
+    if (!n || !W || !H) return;
+    const gap = Math.max(12, Math.min(W, H) * 0.035);
+    let best = null;
+    for (let cols = 1; cols <= n; cols++){
+        const rows = Math.ceil(n / cols);
+        const maxW = (W - gap * (cols + 1)) / cols, maxH = (H - gap * (rows + 1)) / rows;
+        const w = Math.min(maxW, maxH * 1.75), h = Math.min(maxH, w * 1.25);
+        const u = Math.min(w / 100, h / 74);
+        if (!best || u > best.u * 1.03) best = { cols, rows, w, h, u };
+    }
+    const { cols, rows, w, h, u } = best;
+    $players.style.setProperty("--u", `${u}px`);
+    const top = (H - rows * h - (rows - 1) * gap) / 2;
+    order.forEach((c, i) => {
+        const row = Math.floor(i / cols);
+        const inRow = Math.min(cols, n - row * cols);
+        const x = (W - inRow * w - (inRow - 1) * gap) / 2 + (i % cols) * (w + gap);
+        const y = top + row * (h + gap);
+        const dx = c.x - x, dy = c.y - y;
+        Object.assign(c.card.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+        if (animate && c.x != null && (Math.abs(dx) > 1 || Math.abs(dy) > 1) && c.card.animate){
+            c.card.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "none" }],
+                { duration: 450, easing: "cubic-bezier(.3,1.2,.4,1)" });
+        }
+        c.x = x; c.y = y;
+    });
+}
+if (window.ResizeObserver) new ResizeObserver(() => layoutCards(false)).observe($players);
+else window.addEventListener("resize", () => layoutCards(false));
+
+function renderPlayers(state){
+    const activeIdx = Number.isInteger(state.active_idx) ? state.active_idx : -1;
+    const pulse = state.pulse && Number(state.pulse.expires || 0) > Date.now() / 1000 ? state.pulse : null;
+
+    // Nach Ansage absteigend
+    const players = (state.players || []).map((p, i) => ({
+        i, name: displayName(p),
+        goal: (state.goals || [])[i] ?? 0,
+        reached: (state.reached || [])[i] ?? 0,
+        points: (state.preview_scores || [])[i] ?? 0,
+    })).sort((a, b) => b.goal - a.goal);
+
+    const seen = new Set();
+    const next = players.map(p => {
+        const key = `${p.i}:${nameKey(p.name)}`;
+        const c = getPlayerCard(key);
+        const { avatar, name } = splitName(p.name);
+        seen.add(key);
+
+        c.name.textContent = name;
+        c.avatar.textContent = avatar;
+        if (changed(c.fraction, [p.reached, p.goal])){
+            c.fraction.textContent = p.reached;
+            c.fraction.append(el("span", null, `/${p.goal}`));
+            c.fraction.classList.toggle("long", c.fraction.textContent.length > 4);
+        }
+        c.pill.textContent = signed(p.points);
+        renderPips(c.pips, p.goal, p.reached);
+
+        // Wer dran ist: immer blau. Stapel geholt: Farbe aus dem Terminal.
+        const isActive = state.highlight !== false && p.i === activeIdx;
+        const isPulse = !!pulse && Number(pulse.idx) === p.i;
+        if (isActive) c.lastPulse = "blue";
+        else if (isPulse) c.lastPulse = pulse.color === "gold" ? "gold" : "blue";
+        const status = p.reached < p.goal ? "under" : p.reached === p.goal ? "ok" : "over";
+        const cls = ["player", `c${p.i % COLORS}`, status];
+        if (isActive) cls.push("active");
+        if (isActive || isPulse) cls.push("pulse");
+        if (c.lastPulse) cls.push(`pulse-${c.lastPulse}`);
+        if (c.card.className !== cls.join(" ")) c.card.className = cls.join(" ");
+        if (!c.card.parentNode) $players.append(c.card);
+        return c;
+    });
+    for (const [key, c] of playerCards){
+        if (!seen.has(key)){ c.card.remove(); playerCards.delete(key); }
+    }
+    if (next.length !== order.length || next.some((c, i) => c !== order[i])){
+        order = next;
+        layoutCards(true);
+    }
+}
+
+/* ————— Render ————— */
+function setInfo(target, label, value){
+    if (!changed(target, [label, value])) return;
+    target.textContent = "";
+    if (value) target.append(el("small", null, label), value);
+}
+
+function renderWait(state, cards, maxRounds){
+    $wait.classList.toggle("show", !!state.wait);
+    if (!state.wait) return;
+
+    const dealer = state.dealer ? displayName(state.dealer) : "";
+    if (changed($waitCard, [dealer, cards, maxRounds])){
+        const { avatar, name } = splitName(dealer);
+        $waitCard.className = `card wait-card c${dealer ? colorOf(dealer) : 3}`;
+        $("waitAvatar").textContent = avatar;
+        if (!avatar) $("waitAvatar").append(hat());
+        $("waitName").textContent = dealer ? name : "Wizard";
+        $("waitText").textContent = dealer ? `verteilt ${cards} ${cards === 1 ? "Karte" : "Karten"} …` : "";
+    }
+    setInfo($("waitRound"), "Runde", dealer ? `${cards} / ${maxRounds}` : "");
+
+    const items = (state.last_round || {}).items || [];
+    $waitSummary.classList.toggle("hidden", !items.length);
+    if (items.length) renderStandings($waitBody, items, true);
+}
+
+function renderModal(state){
+    const m = state.modal;
+    const known = !!m && (m.kind === "totals" || m.kind === "stats");
+    if (known && changed($modalContent, m)){
+        $modalContent.textContent = "";
+        $modalContent.classList.toggle("totals", m.kind === "totals");
+        if (m.kind === "totals"){
+            const table = el("table", "table"), body = el("tbody");
+            renderStandings(body, computeStandings({ players: [], modal: m }));
+            table.append(body);
+            $modalContent.append(el("h2", null, "Stand"), table);
+        } else {
+            $modalContent.append(renderStatsChart(m));
+        }
+    }
+    $modal.classList.toggle("show", known);
+}
+
+function render(state){
+    latestState = state;
+    $root.dataset.theme = state.theme === "dark" ? "dark" : "light";
+
+    const n = (state.players || []).length;
+    const cards = Number(state.cards) || 0;
+    const maxRounds = n ? Math.floor(60 / n) : 0;
+    const totalGoals = (state.goals || []).reduce((a, b) => a + (b || 0), 0);
+    $root.style.setProperty("--n", Math.max(3, n));
+
+    setInfo($roundInfo, "Runde", n ? `${cards} / ${maxRounds}` : "");
+    setInfo($trickInfo, "Stiche", n ? `${totalGoals} / ${cards}` : "");
+    renderPlayers(state);
+    renderWait(state, cards, maxRounds);
+    renderModal(state);
+    renderStandings($scoresBody, computeStandings(state));
+}
+
+/* ————— Ereignisse ————— */
+/** Zu wem gehört "🤖Joel zielt 3 Stiche an"? */
+function eventPlayer(text){
+    return ((latestState || {}).players || []).map(displayName)
+        .filter(name => text.startsWith(name))
+        .sort((a, b) => b.length - a.length)[0] || "";
+}
+
 function showNextBanner() {
     if (bannerOpen || eventQueue.length === 0) return;
     const e = eventQueue.shift();
@@ -624,52 +477,55 @@ function showNextBanner() {
     }
 
     bannerOpen = true;
+    const text = normalizeName(e.text);
+    const player = eventPlayer(text);
+    const who = splitName(player || text);
+    const color = player ? colorOf(player) : 3;
 
     const renderBanner = () => {
         const startTime = Date.now();
-        $banner.className = "banner show " + (e.color || "gray");
+        const good = /Stiche erreicht/i.test(text);
+        const bad = e.color === "red" || /Stiche überschritten/i.test(text);
+        const bid = /zielt/i.test(text);
+        const count = bid ? parseInt((text.slice(player.length).match(/\d+/) || ["0"])[0], 10) : 0;
 
-        // Avatar + Text
-        const emojiMatch = e.text.match(/^(\p{Emoji_Presentation}|\p{Emoji}\uFE0F)/u);
-        let avatar = null, msgText = e.text;
-        if (emojiMatch) {
-            avatar = emojiMatch[0];
-            msgText = e.text.slice(avatar.length).trim();
+        // Neues Element, damit die Karte jedes Mal neu hereinfliegt
+        $bannerCard.className = "";
+        void $bannerCard.offsetWidth;
+        $bannerCard.className = `card banner-card c${color}${good ? " good" : bad ? " bad" : ""}`;
+        $bannerCard.textContent = "";
+        if (who.avatar) $bannerCard.append(el("div", "banner-avatar", who.avatar));
+        if (player) $bannerCard.append(el("div", "banner-name", who.name));
+        $bannerCard.append(el("div", "banner-message", player ? text.slice(player.length).trim() : who.name));
+        if (count > 0){
+            // Ein Kärtchen pro Ton
+            const pips = el("div", "banner-pips");
+            for (let i = 0; i < Math.min(20, count); i++){
+                const pip = el("i");
+                pip.style.animationDelay = `${i * 180}ms`;
+                pips.append(pip);
+            }
+            $bannerCard.append(pips);
         }
-        $bannerText.textContent = "";
-        if (avatar) $bannerText.append(el("div", "banner-avatar", avatar));
-        const msgEl = el("div", "banner-message", msgText);
-        if (/zielt/i.test(e.text)) {
+        if (bid){
             const st = latestState || {};
             const totalGoals = (st.goals || []).reduce((a, b) => a + (b || 0), 0);
-            const cardsCount = Number(st.cards);
-            if (Number.isFinite(cardsCount)) {
-                const sub = el("div", "banner-sub", `${totalGoals} von ${cardsCount} Stiche vergeben`);
-                msgEl.append(sub);
-            }
+            $bannerCard.append(el("div", "banner-sub", `${totalGoals} von ${Number(st.cards) || 0} Stichen vergeben`));
         }
-        $bannerText.append(msgEl);
+        $banner.classList.remove("hidden");
 
-        if (/nimmt den Stapel/i.test(e.text)) playSound("stack", 1);
-        else if (/Stiche erreicht/i.test(e.text)) { playSound("stack",1); playSound("applause",0.2);}
-        else if (/Stiche überschritten/i.test(e.text)) { playSound("stack",1); playSound("sad",0.05);}
-        else if (/zielt/i.test(e.text)) {
-            const match = e.text.match(/\d+/);
-            const count = match ? parseInt(match[0], 10) : 0;
-            playGoalChimes(count);
-        }
+        if (/nimmt den Stapel/i.test(text)) playSound("stack", 1);
+        else if (good) { playSound("stack", 1); playSound("applause", 0.2); }
+        else if (/Stiche überschritten/i.test(text)) { playSound("stack", 1); playSound("sad", 0.05); }
+        else if (bid) playGoalChimes(count);
 
         if (hideTimer) clearTimeout(hideTimer);
         hideTimer = setTimeout(function cycle() {
             const elapsed = Date.now() - startTime;
-            if (eventQueue.length > 0 && elapsed >= 500) {
-                $banner.className = "banner hidden";
-                bannerOpen = false;
-                setTimeout(showNextBanner, 50);
-            } else if (eventQueue.length === 0 && elapsed < 1500) {
+            if (eventQueue.length === 0 && elapsed < 1500) {
                 hideTimer = setTimeout(cycle, 100);
             } else {
-                $banner.className = "banner hidden";
+                $banner.classList.add("hidden");
                 bannerOpen = false;
                 setTimeout(showNextBanner, 50);
             }
@@ -677,13 +533,9 @@ function showNextBanner() {
     };
 
     if (e.particles) {
-        const emojiMatch = e.text.match(/^(\p{Emoji_Presentation}|\p{Emoji}\uFE0F)/u);
-        const avatarEmoji = emojiMatch ? emojiMatch[0] : null;
-
         playSound("wizard", 0.6);
-        triggerParticles(avatarEmoji);
-
-        setTimeout(() => renderBanner(), 1500);
+        triggerParticles(who.avatar, color);
+        setTimeout(renderBanner, 1500);
     } else {
         renderBanner();
     }
@@ -695,16 +547,16 @@ async function poll(){
         const state = await res.json();
         render(state);
         // Events in Queue
-        const events = (state.events || []).filter(e => (e.seq || 0) > lastSeq)
-            .sort((a,b) => (a.seq||0) - (b.seq||0));
+        const all = state.events || [];
+        const newest = all.reduce((m, e) => Math.max(m, e.seq || 0), 0);
         if (!initialized){
-            lastSeq = (state.events || []).reduce((m, e) => Math.max(m, e.seq || 0), 0);
+            lastSeq = newest;
             initialized = true;
         } else {
-            for (const e of events){
-                eventQueue.push(e);
-                lastSeq = Math.max(lastSeq, e.seq || 0);
-            }
+            // Terminal neu gestartet: Zählung beginnt wieder bei 1
+            if (all.length && newest < lastSeq) lastSeq = 0;
+            for (const e of all.filter(e => (e.seq || 0) > lastSeq).sort((a, b) => a.seq - b.seq)) eventQueue.push(e);
+            if (all.length) lastSeq = newest;
             showNextBanner();
         }
     } catch(_) {

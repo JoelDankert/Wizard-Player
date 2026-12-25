@@ -1,65 +1,61 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Wiz – Live</title>
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <title>Wizard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='14' width='72' height='100' rx='12' fill='%23c9aef0'/%3E%3Cpath fill='%232b2622' d='M57 20 50 25Q40 40 35 58 50 63 65 58 61 45 56 33L63 28ZM31 61Q50 67 69 61 78 63 78 68 78 75 50 75 22 75 22 68 22 63 31 61Z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
+  <!-- Ein Satz Zeichnungen, im Stil der Partyspiele-Karten -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="hat" viewBox="0 0 100 100">
+      <path d="M62 6 50 14Q36 30 27 66 50 74 73 66 67 44 60 27L71 20Z" />
+      <path d="M22 70Q50 80 78 70 95 73 95 80 95 92 50 92 5 92 5 80 5 73 22 70Z" />
+      <path class="cut" d="M50 36 53.5 45 63 45.5 55.5 51.500 58 61 50 55.500 42 61 44.500 51.500 37 45.500 46.500 45Z" />
+    </symbol>
+  </svg>
+
   <div id="layout">
     <div id="mainView">
-      <!-- Sanfter Titel, kein Overlap -->
-      <div id="cardsHeader"> <span id="cards">–</span></div>
-
-      <main class="container">
-        <section id="players" class="grid" aria-live="polite" aria-atomic="true"></section>
-      </main>
+      <header id="cardsHeader"><span id="roundInfo"></span><span id="trickInfo"></span></header>
+      <main id="players" aria-live="polite" aria-atomic="true"></main>
     </div>
 
-    <!-- New permanent scores panel -->
     <aside id="scoresPanel">
       <h2>Stand</h2>
-      <table class="table">
-          <thead>
-              <tr><th>#</th><th>Spieler</th><th>Gesamt</th></tr>
-          </thead>
-          <tbody id="scoresBody"></tbody>
-      </table>
+      <table class="table"><tbody id="scoresBody"></tbody></table>
     </aside>
   </div>
 
-  <!-- Vollflächiger Event-Banner (queued) -->
+  <!-- Ereignis-Karte (nacheinander) -->
   <div id="eventBanner" class="banner hidden">
-    <div class="banner-inner">
-      <div id="bannerText" class="banner-text"></div>
+    <div id="bannerCard" class="card banner-card"></div>
+  </div>
+
+  <!-- view / stats -->
+  <div id="modal" class="screen modal" role="dialog" aria-modal="true">
+    <div id="modalContent" class="modal-content"></div>
+  </div>
+
+  <!-- Start und zwischen den Runden -->
+  <div id="wait" class="screen wait">
+    <div id="waitCard" class="card wait-card">
+      <div id="waitRound" class="wait-round"></div>
+      <div id="waitAvatar" class="wait-avatar"></div>
+      <div id="waitName" class="wait-name"></div>
+      <div id="waitText" class="wait-text"></div>
+      <div class="dealing" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <div id="waitSummary" class="wait-summary hidden">
+      <table class="table">
+        <thead><tr><th></th><th></th><th>Runde</th><th>Gesamt</th></tr></thead>
+        <tbody id="waitBody"></tbody>
+      </table>
     </div>
   </div>
 
-  <!-- Totals (nicht-interaktiv) -->
-  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div id="modalContent"></div>
-    </div>
-  </div>
-
-  <!-- Wartescreen Start & zwischen Runden -->
-  <div id="wait" class="wait hidden" aria-hidden="true">
-    <div class="wait-card">
-      <div class="spinner" aria-hidden="true"></div>
-      <div id="waitDealerMsg" class="wait-dealer hidden"></div>
-      <div id="waitSummary" class="wait-summary hidden">
-        <h3>Stand:</h3>
-        <table class="table">
-          <thead>
-            <tr><th>#</th><th>Spieler</th><th>Runde</th><th>Gesamt</th></tr>
-          </thead>
-          <tbody id="waitBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <script src="script.js?v=7"></script>
+  <script src="script.js?v=8"></script>
 </body>
 </html>
