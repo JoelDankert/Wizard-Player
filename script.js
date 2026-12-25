@@ -134,7 +134,7 @@ function renderStatsChart(modalState){
     const allVals = series.flatMap(s => s.values || []);
     const maxV = Math.max(1, ...allVals);
     const minV = Math.min(0, ...allVals);
-    const w = 1600, h = 660, left = 80, right = 80, top = 30, bottom = 50;
+    const w = 1600, h = 600, left = 80, right = 80, top = 30, bottom = 50;
     const xFor = i => left + (i / Math.max(1, maxLen - 1)) * (w - left - right);
     const yFor = v => h - bottom - ((v - minV) / (maxV - minV)) * (h - top - bottom);
     const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "stats-chart" });
@@ -172,6 +172,8 @@ function renderStatsChart(modalState){
     wrap.append(svg);
 
     const legend = el("div", "stats-legend");
+    // Bis fünf Spieler eine Zeile, darüber zwei gleichmäßige
+    legend.style.setProperty("--cols", ends.length > 5 ? Math.ceil(ends.length / 2) : ends.length);
     for (const e of [...ends].sort((a, b) => b.total - a.total)){
         const item = el("span", null, `${e.avatar} ${e.name}`.trim());
         item.append(el("b", null, e.total));
