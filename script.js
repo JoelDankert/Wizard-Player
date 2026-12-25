@@ -153,8 +153,7 @@ function renderStatsChart(modalState){
     }
     for (let i = 1; i < maxLen; i++) text(xFor(i), h - 10, "middle", i);
 
-    const ends = [], knots = [];
-    const stride = Math.max(3, Math.ceil(maxLen / 5));
+    const ends = [];
     for (const s of series){
         const vals = s.values || [];
         if (!vals.length) continue;
@@ -162,13 +161,7 @@ function renderStatsChart(modalState){
         const line = svgEl("polyline", { points: vals.map((v, i) => `${xFor(i)},${yFor(v)}`).join(" "), class: `curve d${c}` });
         svg.append(line);
         const { avatar, name } = splitName(s.name);
-        // Emoji auch unterwegs auf der Linie, pro Spieler versetzt
-        if (avatar) for (let i = 1 + c % stride; i < vals.length - 1; i += stride) knots.push({ x: xFor(i), y: yFor(vals[i]), avatar });
         ends.push({ y: yFor(vals[vals.length - 1]), label: avatar || name.slice(0, 2), name, avatar, c, total: vals[vals.length - 1] });
-    }
-    for (const k of knots){
-        svg.append(svgEl("circle", { cx: k.x, cy: k.y, r: 24, class: "knot" }));
-        text(k.x, k.y + 12, "middle", k.avatar, "mid");
     }
     // Avatare am Linienende, ohne Überlappung
     ends.sort((a, b) => a.y - b.y);
@@ -296,10 +289,8 @@ function getPlayerCard(key){
         pips: el("div", "pips"), pill: el("div", "pill"), lastPulse: "",
     };
     bottom.append(c.pips, c.pill);
-    const ring = el("div", "ring");
-    ring.append(el("i"));
-    face.append(el("div", "shine"), c.name, c.avatar, c.fraction, bottom);
-    card.append(ring, face);
+    face.append(c.name, c.avatar, c.fraction, bottom);
+    card.append(el("div", "ring"), face);
     playerCards.set(key, c);
     return c;
 }
