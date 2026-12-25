@@ -31,7 +31,7 @@ let bannerOpen = false;
 let hideTimer = null;
 
 /* ————— Helpers ————— */
-const COLORS = 8;
+const PATTERNS = 8;
 const EMOJI = /^(?:\p{Emoji_Presentation}|\p{Emoji}\uFE0F)\p{Emoji_Modifier}?(?:\u200D\p{Emoji}\uFE0F?\p{Emoji_Modifier}?)*/u;
 
 function el(tag, cls, text){
@@ -65,10 +65,10 @@ function splitName(s){
 function displayName(p){
     return normalizeName(p.name) || (p.pref || "").toUpperCase();
 }
-/** Jeder Spieler behält seine Farbe: Position in der Rundendatei. */
-function colorOf(name){
+/** Strichmuster im Verlauf: Position in der Rundendatei. */
+function patternOf(name){
     const i = ((latestState || {}).players || []).findIndex(p => nameKey(displayName(p)) === nameKey(name));
-    return Math.max(0, i) % COLORS;
+    return Math.max(0, i) % PATTERNS;
 }
 function signed(v){
     return `${v >= 0 ? "+" : ""}${v}`;
@@ -95,15 +95,15 @@ function playGoalChimes(count, gapMs = 180){
         setTimeout(() => playSound("goal", 1), i * gapMs);
     }
 }
-function triggerParticles(avatarEmoji, color){
+function triggerParticles(avatarEmoji){
     const overlay = el("div", "wizard-overlay");
-    const card = el("div", `card wizard-card c${color}`);
+    const card = el("div", "card wizard-card");
     card.append(hat(), el("div", "wizard-word", "Wizard"));
     overlay.append(card);
 
     const container = el("div", "particles");
     for (let i = 0; i < 70; i++){
-        const p = el("div", `card particle c${i % COLORS}`);
+        const p = el("div", "card particle");
         if (avatarEmoji && Math.random() < 0.5) p.textContent = avatarEmoji;
         else p.append(hat());
         const fromLeft = Math.random() < 0.5;
@@ -153,16 +153,22 @@ function renderStatsChart(modalState){
     }
     for (let i = 1; i < maxLen; i++) text(xFor(i), h - 10, "middle", i);
 
-    const ends = [];
+    const ends = [], knots = [];
+    const stride = Math.max(3, Math.ceil(maxLen / 5));
     for (const s of series){
         const vals = s.values || [];
         if (!vals.length) continue;
-        const c = colorOf(s.name);
-        const line = svgEl("polyline", { points: vals.map((v, i) => `${xFor(i)},${yFor(v)}`).join(" "), class: "curve" });
-        line.style.stroke = `var(--l${c})`;
+        const c = patternOf(s.name);
+        const line = svgEl("polyline", { points: vals.map((v, i) => `${xFor(i)},${yFor(v)}`).join(" "), class: `curve d${c}` });
         svg.append(line);
         const { avatar, name } = splitName(s.name);
+        // Emoji auch unterwegs auf der Linie, pro Spieler versetzt
+        if (avatar) for (let i = 1 + c % stride; i < vals.length - 1; i += stride) knots.push({ x: xFor(i), y: yFor(vals[i]), avatar });
         ends.push({ y: yFor(vals[vals.length - 1]), label: avatar || name.slice(0, 2), name, avatar, c, total: vals[vals.length - 1] });
+    }
+    for (const k of knots){
+        svg.append(svgEl("circle", { cx: k.x, cy: k.y, r: 24, class: "knot" }));
+        text(k.x, k.y + 12, "middle", k.avatar, "mid");
     }
     // Avatare am Linienende, ohne Überlappung
     ends.sort((a, b) => a.y - b.y);
@@ -174,7 +180,7 @@ function renderStatsChart(modalState){
 
     const legend = el("div", "stats-legend");
     for (const e of [...ends].sort((a, b) => b.total - a.total)){
-        const item = el("span", `c${e.c}`, `${e.avatar} ${e.name}`.trim());
+        const item = el("span", null, `${e.avatar} ${e.name}`.trim());
         item.append(el("b", null, e.total));
         legend.append(item);
     }
@@ -184,7 +190,7 @@ function renderStatsChart(modalState){
 
 /* ————— Tabellen ————— */
 function renderStandings(tbody, rows, showRound = false){
-    if (!changed(tbody, rows.map(r => [r, colorOf(r.name)]))) return;
+    if (!changed(tbody, rows)) return;
 
     // Schwellen für die Zeichen: ⇑ beste Runde, ⇓ schlechteste, ⇅ vorne dabei aber schwache Runde, ⤵ unterschätzt
     const sorted = list => list.filter(Number.isFinite).sort((a, b) => a - b);
@@ -196,7 +202,7 @@ function renderStandings(tbody, rows, showRound = false){
 
     tbody.textContent = "";
     for (const row of rows){
-        const tr = el("tr", `c${colorOf(row.name)}`);
+        const tr = el("tr");
         const { avatar, name } = splitName(row.name);
         const total = Number(row.total ?? row.score ?? 0);
 
@@ -290,8 +296,10 @@ function getPlayerCard(key){
         pips: el("div", "pips"), pill: el("div", "pill"), lastPulse: "",
     };
     bottom.append(c.pips, c.pill);
-    face.append(c.name, c.avatar, c.fraction, bottom);
-    card.append(face);
+    const ring = el("div", "ring");
+    ring.append(el("i"));
+    face.append(el("div", "shine"), c.name, c.avatar, c.fraction, bottom);
+    card.append(ring, face);
     playerCards.set(key, c);
     return c;
 }
@@ -378,7 +386,7 @@ function renderPlayers(state){
         if (isActive) c.lastPulse = "blue";
         else if (isPulse) c.lastPulse = pulse.color === "gold" ? "gold" : "blue";
         const status = p.reached < p.goal ? "under" : p.reached === p.goal ? "ok" : "over";
-        const cls = ["player", `c${p.i % COLORS}`, status];
+        const cls = ["player", status];
         if (isActive) cls.push("active");
         if (isActive || isPulse) cls.push("pulse");
         if (c.lastPulse) cls.push(`pulse-${c.lastPulse}`);
@@ -409,7 +417,6 @@ function renderWait(state, cards, maxRounds){
     const dealer = state.dealer ? displayName(state.dealer) : "";
     if (changed($waitCard, [dealer, cards, maxRounds])){
         const { avatar, name } = splitName(dealer);
-        $waitCard.className = `card wait-card c${dealer ? colorOf(dealer) : 3}`;
         $("waitAvatar").textContent = avatar;
         if (!avatar) $("waitAvatar").append(hat());
         $("waitName").textContent = dealer ? name : "Wizard";
@@ -480,7 +487,6 @@ function showNextBanner() {
     const text = normalizeName(e.text);
     const player = eventPlayer(text);
     const who = splitName(player || text);
-    const color = player ? colorOf(player) : 3;
 
     const renderBanner = () => {
         const startTime = Date.now();
@@ -492,7 +498,7 @@ function showNextBanner() {
         // Neues Element, damit die Karte jedes Mal neu hereinfliegt
         $bannerCard.className = "";
         void $bannerCard.offsetWidth;
-        $bannerCard.className = `card banner-card c${color}${good ? " good" : bad ? " bad" : ""}`;
+        $bannerCard.className = `card banner-card${good ? " good" : bad ? " bad" : ""}`;
         $bannerCard.textContent = "";
         if (who.avatar) $bannerCard.append(el("div", "banner-avatar", who.avatar));
         if (player) $bannerCard.append(el("div", "banner-name", who.name));
@@ -534,7 +540,7 @@ function showNextBanner() {
 
     if (e.particles) {
         playSound("wizard", 0.6);
-        triggerParticles(who.avatar, color);
+        triggerParticles(who.avatar);
         setTimeout(renderBanner, 1500);
     } else {
         renderBanner();
