@@ -113,9 +113,10 @@ h2,.name,.fraction,.wait-name,.wait-round,.banner-name,#cardsHeader,.total,.wiza
 #scoresPanel h2{margin:0 0 .15em; font-size:clamp(1.5rem,5vh,3.4rem); line-height:1.15}
 
 /* ——— Ganzer Bildschirm: Pause, view, stats ——— */
-.screen{position:fixed; top:0; right:0; bottom:0; left:0; display:none; align-items:center; justify-content:center; background:var(--bg)}
-.screen.show{display:flex; animation:fade .25s ease-out}
-@keyframes fade{from{opacity:0}}
+.screen{position:fixed; top:0; right:0; bottom:0; left:0; display:flex; align-items:center; justify-content:center; background:var(--bg);
+  opacity:0; visibility:hidden; pointer-events:none; transition:opacity .25s ease-out,visibility 0s .25s;
+}
+.screen.show{opacity:1; visibility:visible; pointer-events:auto; transition-delay:0s}
 .modal{z-index:50; padding:4vh 4vw}
 .modal h2{margin:0 0 .3em; font-size:clamp(1.8rem,7vh,4.6rem); line-height:1}
 .modal-content{width:100%; max-width:1700px; --fs:clamp(1rem,min(4vw,calc(76vh/var(--n,6)/2.5)),3.6rem)}

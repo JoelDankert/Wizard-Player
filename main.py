@@ -618,6 +618,12 @@ def gameplay_loop(name):
             clear_modal()
             modal_open = False
 
+        # Empty command while the start / next-round screen is shown only dismisses it.
+        if inp == "" and is_wait_active():
+            set_wait(False)
+            set_highlight(True)
+            continue
+
         if inp == "" and players:
             # number of spaces is the intended tricks; empty line means 0
             spaces = len(inp_raw)  # inp_raw still has the spaces
