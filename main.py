@@ -624,6 +624,10 @@ def gameplay_loop(name):
             set_highlight(True)
             continue
 
+        # view/stats also dismiss that screen, so the starting player must be marked afterwards.
+        if inp in ("view", "stats") and is_wait_active():
+            set_highlight(True)
+
         if inp == "" and players:
             # number of spaces is the intended tricks; empty line means 0
             spaces = len(inp_raw)  # inp_raw still has the spaces
